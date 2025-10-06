@@ -1,0 +1,71 @@
+environment: dev
+aws:
+  account_id: "111122223333"
+  region: us-west-2
+  iam_roles:
+    sagemaker_execution: arn:aws:iam::111122223333:role/threat-dev-sagemaker-execution
+    pipelines_role: arn:aws:iam::111122223333:role/threat-dev-pipeline
+    monitoring_role: arn:aws:iam::111122223333:role/threat-dev-model-monitoring
+  kms_key_alias: alias/threat/dev/kms
+  cost_tags:
+    Environment: dev
+    Project: threat-classifier
+    Compliance: internal
+networking:
+  vpc_id: vpc-0devshield
+  private_subnet_ids:
+    - subnet-0dev1
+    - subnet-0dev2
+  security_group_ids:
+    - sg-0devshield
+storage:
+  data_bucket: threat-dev-secure-data
+  feature_store_bucket: threat-dev-feature-store
+  model_artifacts_bucket: threat-dev-model-artifacts
+  logs_bucket: threat-dev-observability
+  kms_key_id: arn:aws:kms:us-west-2:111122223333:key/dev-1111-2222-3333-4444
+monitoring:
+  model_monitor_schedule: threat-dev-alert-monitor
+  cloudwatch_alarm_names:
+    - threat-dev-model-drift
+    - threat-dev-data-quality
+  sns_topics:
+    data_quality: arn:aws:sns:us-west-2:111122223333:threat-dev-data-quality
+    operations: arn:aws:sns:us-west-2:111122223333:threat-dev-operations
+  eventbridge_bus: arn:aws:events:us-west-2:111122223333:event-bus/threat-dev-mlops
+finops:
+  cost_center: SEC-OPS
+  budget_threshold_usd: 2500
+  tags:
+    Owner: threat-ml
+    Environment: dev
+    CostCenter: SEC-OPS
+    DataClassification: internal
+ml:
+  model_package_group: threat-classifier
+  feature_group_name: threat-dev-threat-features
+  offline_store_s3_uri: s3://threat-dev-feature-store/offline
+  training:
+    model_id: distilbert-base-uncased
+    output_dir: artifacts/dev/model
+    metrics_path: artifacts/dev/metrics.json
+    epochs: 3
+    learning_rate: 5.0e-05
+    batch_size: 16
+    tokenizer_max_length: 256
+    use_multiprocessing: true
+    instance_type: ml.t3.micro
+    volume_size_gb: 30
+    max_runtime_sec: 3600
+  inference:
+    endpoint_name: threat-dev-endpoint
+    instance_type: ml.t3.micro
+    initial_instance_count: 1
+    data_capture_percentage: 15
+    enable_async: true
+    model_artifact_key: models/dev/model.tar.gz
+    container_image_uri: 111122223333.dkr.ecr.us-west-2.amazonaws.com/threat-inference:latest
+    async_output_prefix: data-plane/async/dev
+  data_sources:
+    taxonomy_s3_uri: s3://threat-dev-secure-data/taxonomy/taxonomy.json
+    baseline_s3_uri: s3://threat-dev-secure-data/baseline/alerts.csv

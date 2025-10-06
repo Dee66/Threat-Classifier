@@ -1,0 +1,85 @@
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Deployment environment (dev|staging|prod)"
+        type: choice
+        required: true
+        options:
+          - dev
+          - staging
+          - prod
+      upload_artifacts:
+        description: "Upload model artifact to S3 before deploy"
+        type: boolean
+        default: false
+      execute_deploy:
+        description: "Run cdk deploy after packaging"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ github.event.inputs.environment }}
+      url: https://console.aws.amazon.com/sagemaker/home
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Poetry
+        uses: abatilo/actions-poetry@v2
+        with:
+          poetry-version: "1.8.3"
+
+      - name: Configure Poetry virtualenv
+        run: poetry config virtualenvs.in-project true
+
+      - name: Cache Poetry downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pypoetry
+            ~/.cache/pip
+          key: ${{ runner.os }}-poetry-${{ hashFiles('poetry.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-poetry-
+
+      - name: Cache virtualenv
+        uses: actions/cache@v4
+        with:
+          path: .venv
+          key: ${{ runner.os }}-venv-${{ github.event.inputs.environment }}-${{ hashFiles('poetry.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-venv-${{ github.event.inputs.environment }}-
+            ${{ runner.os }}-venv-
+
+      - name: Install dependencies
+        run: |
+          poetry install --no-interaction --no-ansi
+
+      - name: Package and deploy via workflow
+        env:
+          THREAT_ENV: ${{ github.event.inputs.environment }}
+          THREAT_DEPLOY_CONFIRM: ${{ github.event.inputs.execute_deploy && 'I_UNDERSTAND_THE_COST' || '' }}
+        run: |
+          args=("deploy")
+          if [ "${{ github.event.inputs.upload_artifacts }}" = "true" ]; then
+            args+=("--upload")
+          fi
+          if [ "${{ github.event.inputs.execute_deploy }}" = "true" ]; then
+            args+=("--execute")
+          fi
+          poetry run python scripts/deployment_workflow.py "${args[@]}" --env "${THREAT_ENV}"

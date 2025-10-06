@@ -1,0 +1,254 @@
+{
+  "severities": [
+    {
+      "name": "critical",
+      "description": "Active exploitation with material business impact requiring an immediate incident response bridge.",
+      "response_sla_minutes": 15,
+      "weight": 0.07,
+      "playbook_hint": "Activate major incident process, page on-call leadership, and contain blast radius."
+    },
+    {
+      "name": "high",
+      "description": "Confirmed malicious activity or strong indicators of compromise impacting privileged systems.",
+      "response_sla_minutes": 60,
+      "weight": 0.23,
+      "playbook_hint": "Escalate to incident commander, coordinate containment, and validate monitoring coverage."
+    },
+    {
+      "name": "medium",
+      "description": "Suspicious activity with credible risk that warrants prompt investigation within the same business day.",
+      "response_sla_minutes": 240,
+      "weight": 0.45,
+      "playbook_hint": "Assign to analyst queue, gather additional telemetry, and determine containment necessity."
+    },
+    {
+      "name": "low",
+      "description": "Noise or hygiene alerts with limited blast radius; monitor for recurrence and tune detections.",
+      "response_sla_minutes": 720,
+      "weight": 0.25,
+      "playbook_hint": "Queue for scheduled review, consider detection tuning or suppression, and document learnings."
+    }
+  ],
+  "sources": [
+    {
+      "name": "siem",
+      "type": "Security Information and Event Management",
+      "description": "Aggregate detections from correlated log sources across the enterprise stack.",
+      "retention_days": 365
+    },
+    {
+      "name": "edr",
+      "type": "Endpoint Detection and Response",
+      "description": "Agent-based telemetry from managed endpoints and servers.",
+      "retention_days": 180
+    },
+    {
+      "name": "identity",
+      "type": "Identity Provider",
+      "description": "Authentication and authorization telemetry (MFA pushes, password resets, API tokens).",
+      "retention_days": 90
+    },
+    {
+      "name": "network",
+      "type": "Network Flow",
+      "description": "VPC flow logs, firewall events, and proxy activity.",
+      "retention_days": 120
+    },
+    {
+      "name": "sas",
+      "type": "SaaS Security",
+      "description": "Vendor APIs providing posture and anomaly reports for SaaS platforms.",
+      "retention_days": 60
+    }
+  ],
+  "tenants": [
+    "tenant-001",
+    "tenant-002",
+    "tenant-003",
+    "tenant-004"
+  ],
+  "categories": [
+    {
+      "name": "credential-compromise",
+      "display_name": "Credential Compromise",
+      "description": "Indicators of stolen, phished, or brute-forced credentials across workforce or service accounts.",
+      "likelihood": 0.18,
+      "severity_weights": {
+        "critical": 0.15,
+        "high": 0.45,
+        "medium": 0.30,
+        "low": 0.10
+      },
+      "detection_sources": ["identity", "siem", "sas"],
+      "default_actions": [
+        "Force password reset and revoke sessions",
+        "Review recent privileged activity and API usage",
+        "Notify SOC incident commander and service owner"
+      ],
+      "narratives": [
+        "Multiple failed logins followed by success from new geography",
+        "Privileged account MFA fatigue attack accepted",
+        "Service account API token exposed and used from TOR exit node"
+      ],
+      "assets": ["Okta", "AWS IAM", "GitHub Enterprise"],
+      "mitre_techniques": ["T1078", "T1098"],
+      "data_classes": ["Credentials", "Authentication Logs"]
+    },
+    {
+      "name": "malware-infection",
+      "display_name": "Malware Infection",
+      "description": "Confirmed or suspected malware execution on endpoints or servers.",
+      "likelihood": 0.16,
+      "severity_weights": {
+        "critical": 0.12,
+        "high": 0.38,
+        "medium": 0.35,
+        "low": 0.15
+      },
+      "detection_sources": ["edr", "siem"],
+      "default_actions": [
+        "Isolate endpoint from the network",
+        "Run emergency malware scan",
+        "Collect forensic triage package"
+      ],
+      "narratives": [
+        "EDR quarantined ransomware executable",
+        "Suspicious PowerShell spawned by office macro",
+        "Unsigned binary persisting via Run registry key"
+      ],
+      "assets": ["Windows Server", "MacOS Endpoint", "Linux Build Agent"],
+      "mitre_techniques": ["T1059", "T1105"],
+      "data_classes": ["Endpoint Telemetry", "File Hashes"]
+    },
+    {
+      "name": "data-exfiltration",
+      "display_name": "Data Exfiltration",
+      "description": "Potential unauthorized transfer of sensitive data outside trusted boundaries.",
+      "likelihood": 0.14,
+      "severity_weights": {
+        "critical": 0.20,
+        "high": 0.40,
+        "medium": 0.30,
+        "low": 0.10
+      },
+      "detection_sources": ["network", "siem", "sas"],
+      "default_actions": [
+        "Block egress channel and revoke access",
+        "Engage legal/compliance for breach assessment",
+        "Snapshot impacted resources for forensics"
+      ],
+      "narratives": [
+        "Large data transfer to unsanctioned S3 bucket",
+        "Proxy alert: unusual volume of source code downloads",
+        "SaaS DLP detected sensitive file shared externally"
+      ],
+      "assets": ["S3", "Confluence", "Google Drive"],
+      "mitre_techniques": ["T1041", "T1567"],
+      "data_classes": ["Customer PII", "Source Code"]
+    },
+    {
+      "name": "phishing-campaign",
+      "display_name": "Phishing Campaign",
+      "description": "Detected phishing attempts targeting employees or customers.",
+      "likelihood": 0.20,
+      "severity_weights": {
+        "critical": 0.08,
+        "high": 0.32,
+        "medium": 0.40,
+        "low": 0.20
+      },
+      "detection_sources": ["siem", "sas", "identity"],
+      "default_actions": [
+        "Update mail filters and block sender",
+        "Launch user communication with phishing indicators",
+        "Search for similar messages in mailboxes"
+      ],
+      "narratives": [
+        "Employee reported credential phishing email",
+        "Mail filter flagged suspicious link with known threat actor infrastructure",
+        "Multiple MFA push notifications reported after phishing"
+      ],
+      "assets": ["Office365", "Gmail", "Slack"],
+      "mitre_techniques": ["T1566"],
+      "data_classes": ["Email Headers", "User Reports"]
+    },
+    {
+      "name": "insider-threat",
+      "display_name": "Insider Threat",
+      "description": "Unusual privileged operations or data access originating from internal identities.",
+      "likelihood": 0.10,
+      "severity_weights": {
+        "critical": 0.18,
+        "high": 0.36,
+        "medium": 0.30,
+        "low": 0.16
+      },
+      "detection_sources": ["identity", "siem", "network"],
+      "default_actions": [
+        "Engage HR and legal for coordinated investigation",
+        "Restrict privileged access pending review",
+        "Capture audit logs for retained evidence"
+      ],
+      "narratives": [
+        "Privileged user exporting large database tables",
+        "Admin provisioning excessive IAM permissions",
+        "Sudden surge in source code repository clones"
+      ],
+      "assets": ["Snowflake", "AWS IAM", "GitHub Enterprise"],
+      "mitre_techniques": ["T1087", "T1098"],
+      "data_classes": ["Audit Logs", "Source Code"]
+    },
+    {
+      "name": "vulnerability-exploit",
+      "display_name": "Vulnerability Exploit",
+      "description": "Exploitation attempts against known CVEs or misconfigurations.",
+      "likelihood": 0.12,
+      "severity_weights": {
+        "critical": 0.22,
+        "high": 0.40,
+        "medium": 0.28,
+        "low": 0.10
+      },
+      "detection_sources": ["siem", "network"],
+      "default_actions": [
+        "Apply compensating control or patch",
+        "Block offending IPs at the edge",
+        "Trigger vulnerability management workflow"
+      ],
+      "narratives": [
+        "Exploit attempt against internet-facing VPN appliance",
+        "Web application firewall blocked SQL injection pattern",
+        "Repeated scans for recently disclosed CVE"
+      ],
+      "assets": ["VPN Gateway", "Web Application", "Kubernetes Cluster"],
+      "mitre_techniques": ["T1190", "T1068"],
+      "data_classes": ["Vulnerability Data", "Network Logs"]
+    },
+    {
+      "name": "cloud-misconfiguration",
+      "display_name": "Cloud Misconfiguration",
+      "description": "Detected insecure cloud resource configurations that weaken posture.",
+      "likelihood": 0.10,
+      "severity_weights": {
+        "critical": 0.10,
+        "high": 0.35,
+        "medium": 0.35,
+        "low": 0.20
+      },
+      "detection_sources": ["sas", "siem"],
+      "default_actions": [
+        "Auto-remediate via IaC pipeline or manual change",
+        "Open ticket for service owner with remediation SLA",
+        "Validate CloudTrail for misuse while exposed"
+      ],
+      "narratives": [
+        "Public S3 bucket storing compliance reports",
+        "Security group exposed SSH to the internet",
+        "IAM policy overly permissive with * actions"
+      ],
+      "assets": ["S3", "Security Group", "IAM Policy"],
+      "mitre_techniques": ["T1098", "T1485"],
+      "data_classes": ["Configuration State", "CloudTrail Logs"]
+    }
+  ]
+}

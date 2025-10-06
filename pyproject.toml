@@ -1,0 +1,65 @@
+[tool.poetry]
+name = "threat-classifier"
+version = "0.1.0"
+description = "Threat Classifier - a SageMaker project for classifying security alerts by severity."
+authors = ["Threat Classifier Team <engineering@threat-classifier.io>"]
+readme = "README.md"
+packages = [{ include = "alert_triage_classifier", from = "src" }]
+license = "Apache-2.0"
+keywords = ["sagemaker", "mlops", "security", "alerting"]
+
+[tool.poetry.dependencies]
+python = "^3.11"
+boto3 = "^1.35.0"
+sagemaker = "^2.219.0"
+transformers = "4.46.3"
+torch = { version = "^2.3.0", source = "pytorch" }
+datasets = "^2.20.0"
+accelerate = "^0.33.0"
+scikit-learn = "^1.5.0"
+pydantic = "^2.8.0"
+fastapi = "^0.111.0"
+uvicorn = { version = "^0.30.0", extras = ["standard"] }
+python-json-logger = "^2.0.7"
+python-dotenv = "^1.0.1"
+PyYAML = "^6.0.2"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.2.2"
+pytest-cov = "^5.0.0"
+ruff = "^0.4.8"
+black = "^24.4.2"
+mypy = "^1.10.0"
+types-requests = "^2.32.0"
+nox = "^2024.4.15"
+aws-cdk-lib = "^2.161.0"
+constructs = "^10.3.0"
+
+[tool.poetry.scripts]
+train-model = "alert_triage_classifier.cli:train"
+package-model = "alert_triage_classifier.cli:package"
+deploy-endpoint = "alert_triage_classifier.cli:deploy"
+teardown-endpoint = "alert_triage_classifier.cli:teardown"
+
+[tool.black]
+line-length = 120
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
+ignore = ["E501", "E402", "I001"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --cov=alert_triage_classifier --cov=inference --cov=train --cov-report=term-missing --cov-fail-under=40"
+
+[build-system]
+requires = ["poetry-core>=1.9.0"]
+build-backend = "poetry.core.masonry.api"
+
+[[tool.poetry.source]]
+name = "pytorch"
+url = "https://download.pytorch.org/whl/cpu"
+priority = "explicit"

@@ -1,0 +1,75 @@
+environment: prod
+aws:
+  account_id: "999900001111"
+  region: us-east-1
+  iam_roles:
+    sagemaker_execution: arn:aws:iam::999900001111:role/threat-prod-sagemaker-execution
+    pipelines_role: arn:aws:iam::999900001111:role/threat-prod-pipeline
+    monitoring_role: arn:aws:iam::999900001111:role/threat-prod-model-monitoring
+  kms_key_alias: alias/threat/prod/kms
+  cost_tags:
+    Environment: prod
+    Project: threat-classifier
+    Compliance: regulated
+networking:
+  vpc_id: vpc-0prodshield
+  private_subnet_ids:
+    - subnet-0prod1
+    - subnet-0prod2
+  security_group_ids:
+    - sg-0prodshield
+    - sg-0prodmonitor
+storage:
+  data_bucket: threat-prod-secure-data
+  feature_store_bucket: threat-prod-feature-store
+  model_artifacts_bucket: threat-prod-model-artifacts
+  logs_bucket: threat-prod-observability
+  kms_key_id: arn:aws:kms:us-east-1:999900001111:key/prod-aaaa-bbbb-cccc-dddd
+monitoring:
+  model_monitor_schedule: threat-prod-alert-monitor
+  cloudwatch_alarm_names:
+    - threat-prod-model-drift
+    - threat-prod-concept-drift
+    - threat-prod-latency
+  sns_topics:
+    data_quality: arn:aws:sns:us-east-1:999900001111:threat-prod-data-quality
+    operations: arn:aws:sns:us-east-1:999900001111:threat-prod-operations
+    security: arn:aws:sns:us-east-1:999900001111:threat-prod-security
+  eventbridge_bus: arn:aws:events:us-east-1:999900001111:event-bus/threat-prod-mlops
+finops:
+  cost_center: SEC-OPS
+  budget_threshold_usd: 15000
+  tags:
+    Owner: threat-ml
+    Environment: prod
+    CostCenter: SEC-OPS
+    DataClassification: confidential
+    Runbook: https://runbooks.threat-classifier.io/prod
+ml:
+  model_package_group: threat-classifier
+  feature_group_name: threat-prod-threat-features
+  offline_store_s3_uri: s3://threat-prod-feature-store/offline
+  training:
+    model_id: distilbert-base-uncased
+    output_dir: artifacts/prod/model
+    metrics_path: artifacts/prod/metrics.json
+    epochs: 5
+    learning_rate: 3.0e-05
+    batch_size: 32
+    tokenizer_max_length: 256
+    use_multiprocessing: true
+    instance_type: ml.c5.2xlarge
+    volume_size_gb: 200
+    max_runtime_sec: 14400
+  inference:
+    endpoint_name: threat-prod-endpoint
+    instance_type: ml.m5.2xlarge
+    initial_instance_count: 2
+    data_capture_percentage: 25
+    enable_async: false
+    model_artifact_key: models/prod/model.tar.gz
+    container_image_uri: 999900001111.dkr.ecr.us-east-1.amazonaws.com/threat-inference:prod
+    async_output_prefix: data-plane/async/prod
+  data_sources:
+    taxonomy_s3_uri: s3://threat-prod-secure-data/taxonomy/taxonomy.json
+    baseline_s3_uri: s3://threat-prod-secure-data/baseline/alerts.csv
