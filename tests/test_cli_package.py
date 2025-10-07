@@ -2,9 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from types import SimpleNamespace
-
 import pytest
-
 from alert_triage_classifier import cli
 
 

@@ -1,0 +1,100 @@
+#!/bin/bash
+# Pre-commit hook for Policy-as-a-Service governance validation
+
+set -e
+
+echo "🛡️  Running Policy-as-a-Service governance validation..."
+
+# Check if policies directory exists
+if [ ! -d "policies" ]; then
+    echo "❌ Policies directory not found. Skipping policy validation."
+    exit 0
+fi
+
+# Check if conftest is available
+if ! command -v conftest &> /dev/null; then
+    echo "⚠️  Conftest not installed. Installing..."
+    # Try to install conftest if not available
+    if command -v go &> /dev/null; then
+        go install github.com/open-policy-agent/conftest@latest
+    else
+        echo "❌ Go not available. Please install conftest manually."
+        echo "   See: https://www.conftest.dev/install/"
+        exit 1
+    fi
+fi
+
+# Validate OPA policies syntax
+echo "🔍 Validating OPA policy syntax..."
+if ! opa fmt --diff policies/*.rego; then
+    echo "❌ OPA policy formatting issues found. Run 'opa fmt --write policies/*.rego' to fix."
+    exit 1
+fi
+
+if ! opa test policies/; then
+    echo "❌ OPA policy tests failed."
+    exit 1
+fi
+
+# If CDK output exists, validate templates
+if [ -d "cdk.out" ]; then
+    echo "🔍 Validating CDK templates against governance policies..."
+    
+    # Count CloudFormation templates
+    template_count=$(find cdk.out -name "*.template.json" | wc -l)
+    
+    if [ "$template_count" -gt 0 ]; then
+        echo "📄 Found $template_count CloudFormation templates to validate"
+        
+        # Run conftest validation
+        if conftest verify --policy policies cdk.out/*.template.json; then
+            echo "✅ All templates passed governance validation"
+        else
+            echo "❌ Governance policy violations found!"
+            echo "🔧 Review the violations above and update your infrastructure code."
+            exit 1
+        fi
+    else
+        echo "ℹ️  No CloudFormation templates found in cdk.out"
+    fi
+else
+    echo "ℹ️  No CDK output found. Run 'cdk synth' to generate templates for validation."
+fi
+
+# Validate governance configuration
+echo "🔍 Validating governance configuration..."
+python -c "
+import json
+import sys
+from pathlib import Path
+
+config_file = Path('policies/data/governance_config.json')
+if not config_file.exists():
+    print('❌ Governance config file not found')
+    sys.exit(1)
+
+try:
+    with open(config_file) as f:
+        config = json.load(f)
+    
+    # Validate required sections
+    required_sections = ['governance', 'sagemaker', 'cost_limits']
+    for section in required_sections:
+        if section not in config:
+            print(f'❌ Missing required section: {section}')
+            sys.exit(1)
+    
+    print('✅ Governance configuration is valid')
+except json.JSONDecodeError as e:
+    print(f'❌ Invalid JSON in governance config: {e}')
+    sys.exit(1)
+"
+
+echo "✅ Policy-as-a-Service validation completed successfully!"
+echo ""
+echo "🛡️  Governance controls active:"
+echo "   • CloudFormation template validation"
+echo "   • Required tagging enforcement"
+echo "   • SageMaker instance type compliance"
+echo "   • Cost control policies"
+echo ""

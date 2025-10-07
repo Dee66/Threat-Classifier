@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -106,6 +106,11 @@ class StorageConfig(StrictBaseModel):
     model_artifacts_bucket: str
     logs_bucket: str
     kms_key_id: str
+    lifecycle_retention_days: int = Field(default=90, gt=0, le=365)
+    enable_intelligent_tiering: bool = True
+    transition_to_ia_days: int = Field(default=30, gt=0)
+    transition_to_glacier_days: int = Field(default=60, gt=0)
+    delete_incomplete_multipart_days: int = Field(default=7, gt=0)
 
     @field_validator("data_bucket", "feature_store_bucket", "model_artifacts_bucket", "logs_bucket")
     @classmethod
@@ -129,6 +134,12 @@ class MonitoringConfig(StrictBaseModel):
     cloudwatch_alarm_names: list[str]
     sns_topics: Dict[str, str]
     eventbridge_bus: str
+    cloudtrail_enabled: bool = True
+    cloudtrail_log_retention_days: int = Field(default=90, gt=0, le=365)
+    cloudtrail_include_management_events: bool = True
+    cloudtrail_include_data_events: bool = True
+    cloudtrail_enable_s3_data_events: bool = True
+    cloudtrail_enable_stepfunctions_events: bool = True
 
     @field_validator("cloudwatch_alarm_names")
     @classmethod
@@ -151,6 +162,9 @@ class FinOpsConfig(StrictBaseModel):
     cost_center: str
     budget_threshold_usd: float = Field(gt=0)
     tags: Dict[str, str]
+    shutdown_schedule: str = "cron(0 20 ? * MON-FRI *)"
+    restart_schedule: str = "cron(0 8 ? * MON-FRI *)"
+    auto_shutdown_enabled: bool = True
 
     @field_validator("tags")
     @classmethod
@@ -192,6 +206,7 @@ class InferenceSettings(StrictBaseModel):
     data_capture_percentage: int = Field(ge=0, le=100)
     enable_async: bool
     model_artifact_key: str
+    model_package_arn: str | None = None
     container_image_uri: str
     async_output_prefix: str | None = None
 
@@ -223,6 +238,16 @@ class InferenceSettings(StrictBaseModel):
             msg = "async_output_prefix should be a prefix, not a full S3 URI"
             raise ValueError(msg)
         return value.strip("/")
+
+    @field_validator("model_package_arn")
+    @classmethod
+    def _validate_model_package_arn(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        if not value.startswith("arn:aws:sagemaker:"):
+            msg = "model_package_arn must be a valid SageMaker Model Package ARN"
+            raise ValueError(msg)
+        return value
 
     @model_validator(mode="after")
     def _ensure_async_prefix_present(self) -> "InferenceSettings":
@@ -262,6 +287,41 @@ class MlConfig(StrictBaseModel):
         return value
 
 
+class ModelRegistrySettings(StrictBaseModel):
+    package_group_name: str
+    approval_status: Literal["Approved", "PendingManualApproval", "Rejected"] = "PendingManualApproval"
+    description: str | None = None
+
+
+class StepFunctionsConfig(StrictBaseModel):
+    state_machine_name: str
+    result_queue_name: str
+    dead_letter_queue_name: str
+    log_retention_days: int = Field(gt=0, le=365)
+    result_retention_days: int = Field(gt=0, le=14)
+    poll_interval_seconds: int = Field(gt=0, le=300)
+    invocation_timeout_seconds: int = Field(gt=0, le=600)
+    payload_size_kb_limit: int = Field(gt=0, le=2048)
+    tracing_enabled: bool = True
+    allowed_tenants: list[str] = Field(default_factory=list)
+
+    @field_validator("state_machine_name", "result_queue_name", "dead_letter_queue_name")
+    @classmethod
+    def _validate_names(cls, value: str) -> str:
+        if not value or value.strip() == "":
+            msg = "Step Functions resource names must be non-empty"
+            raise ValueError(msg)
+        return value
+
+    @field_validator("allowed_tenants")
+    @classmethod
+    def _validate_allowed_tenants(cls, value: list[str]) -> list[str]:
+        if not value:
+            msg = "At least one allowed tenant must be defined to enforce routing guardrails"
+            raise ValueError(msg)
+        return value
+
+
 class AppConfig(StrictBaseModel):
     environment: str = Field(pattern=r"^[a-z0-9-]+$")
     aws: AwsConfig
@@ -270,6 +330,8 @@ class AppConfig(StrictBaseModel):
     monitoring: MonitoringConfig
     finops: FinOpsConfig
     ml: MlConfig
+    model_registry: ModelRegistrySettings
+    step_functions: StepFunctionsConfig
 
     @model_validator(mode="after")
     def _ensure_vpc_only(self) -> "AppConfig":
@@ -332,6 +394,8 @@ __all__ = [
     "MonitoringConfig",
     "FinOpsConfig",
     "MlConfig",
+    "ModelRegistrySettings",
+    "StepFunctionsConfig",
     "TrainingSettings",
     "InferenceSettings",
     "DataSourcesConfig",

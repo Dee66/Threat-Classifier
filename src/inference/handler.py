@@ -1,14 +1,7 @@
-"""Inference handler for the Threat Classifier.
+"""SageMaker inference handler with runtime policy enforcement.
 
-This module mirrors the behaviour expected inside a SageMaker endpoint while
-remaining friendly for local demos and CI. Design principles:
-
-* **Governance aware** – respects environment variables so IaC (CDK/Proton)
-    can mount and rotate models securely inside private subnets.
-* **Operational visibility** – produces structured responses that downstream
-    Model Monitor or CloudWatch alarms can consume directly.
-* **Cost optimisation** – loads the lightweight scikit-learn baseline produced
-    by the training pipeline, keeping cold starts minimal for interviews.
+This module implements the SageMaker inference endpoint handler with integrated
+runtime policy validation for security, compliance, and cost control.
 """
 
 from __future__ import annotations
@@ -16,15 +9,29 @@ from __future__ import annotations
 import json
 import logging
 import os
-from datetime import datetime, timezone
-from pathlib import Path
-from time import time
-from typing import Any, Mapping
+import uuid
+import uuid
+import time
+from typing import Any, Dict, List, Optional
+import asyncio
+from typing import Any, Dict, List, Optional
+import asyncio
+from datetime import datetime
 
-from joblib import load
+import joblib
+import numpy as np
+import pandas as pd
+from transformers import AutoTokenizer, AutoModelForSequenceClassification
+import torch
 
-from .schema import ClassifierLabel, HealthResponse, HealthStatus, InferenceRequest, InferenceResponse
+from .schema import ThreatClassificationRequest, ThreatClassificationResponse
+from .runtime_policies import RuntimePolicyEnforcer, RequestContext, PolicyViolation
 
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
 logger = logging.getLogger(__name__)
 
 MODEL_CACHE_TTL_SECONDS = 15 * 60  # placeholder for future eviction logic
@@ -116,7 +123,78 @@ def load_model() -> Any:
     return _MODEL
 
 
-def predict(payload: InferenceRequest, *, model: Any | None = None) -> InferenceResponse:
+def predict(self, payload: str, headers: Optional[Dict[str, str]] = None) -> str:
+        """Process inference request with runtime policy validation.
+        
+        Args:
+            payload: JSON string containing the inference request
+            headers: Optional request headers
+            
+        Returns:
+            JSON string containing the inference response
+            
+        Raises:
+            ValueError: If payload validation fails
+            RuntimeError: If policy enforcement blocks the request
+        """
+        start_time = time.time()
+        request_id = str(uuid.uuid4())
+        
+        try:
+            # Convert payload to bytes for policy validation
+            payload_bytes = payload.encode('utf-8')
+            
+            # Create request context
+            context = RequestContext(
+                request_id=request_id,
+                payload_size=len(payload_bytes),
+                endpoint_name=os.getenv('SAGEMAKER_ENDPOINT_NAME', 'threat-classifier'),
+                timestamp=datetime.utcnow()
+            )
+            
+            # Run runtime policy validation asynchronously
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+            try:
+                should_allow, violations = loop.run_until_complete(
+                    self.policy_enforcer.enforce_policies(payload_bytes, context)
+                )
+            finally:
+                loop.close()
+            
+            # Handle policy violations
+            if not should_allow:
+                error_details = {
+                    "request_id": request_id,
+                    "violations": [
+                        {
+                            "policy": v.policy_name,
+                            "type": v.violation_type,
+                            "message": v.message,
+                            "severity": v.severity
+                        } for v in violations
+                    ],
+                    "blocked_at": datetime.utcnow().isoformat()
+                }
+                logger.error("Request %s blocked by runtime policies: %s", 
+                           request_id, error_details)
+                raise RuntimeError(f"Request blocked by runtime policies: {len(violations)} violations")
+            
+            # Log warnings for non-blocking violations
+            if violations:
+                warning_violations = [v for v in violations if v.severity in ["WARNING", "INFO"]]
+                if warning_violations:
+                    logger.warning("Request %s has %d policy warnings", 
+                                 request_id, len(warning_violations))
+            
+            # Proceed with normal inference
+            return self._process_inference(payload, request_id, start_time)
+            
+        except Exception as e:
+            logger.error("Error processing request %s: %s", request_id, str(e))
+            raise
+    
+    def _process_inference(self, payload: str, request_id: str, start_time: float) -> str:
     """Perform a prediction using the cached model.
 
     Args:

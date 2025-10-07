@@ -17,5 +17,6 @@
 - [Demo Script & Talking Points](demo-script.md) - interview-ready walkthrough.
 - [FAQ](faq.md) - quick answers on latency, cost, scaling, security.
 - [Lessons Learned & Future Enhancements](lessons-learned.md) - reflections and roadmap next steps.
+- [Step Functions Orchestrated Inference](step-functions-orchestrated-inference.md) - VPC-only async workflow with governance guardrails *(updated with deployed resources).* 
 
 When adding new documents, update this index to keep interview prep and reviewers oriented.

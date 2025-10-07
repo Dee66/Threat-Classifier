@@ -1,0 +1,54 @@
+# Conftest configuration for Policy-as-a-Service governance
+# Validates CloudFormation templates against OPA policies
+
+policy: policies
+data: policies/data
+output: json
+fail-on-warn: false
+combine: true
+strict: true
+
+# Namespaces to check
+namespace:
+  - aws.governance
+  - aws.sagemaker
+
+# Input types
+input:
+  - json
+  - yaml
+
+# Policy exceptions for specific resources
+exceptions:
+  # Allow basic CloudWatch log groups without retention in dev
+  - aws.governance.deny[_] if input.Resources[_].Type == "AWS::Logs::LogGroup" and is_dev_environment
+
+# Severity levels
+severity:
+  error:
+    - aws.governance.deny
+    - aws.sagemaker.deny
+  warning:
+    - aws.sagemaker.warn
+
+# Custom output format
+output-format: |
+  {
+    "policy_violations": {{ range .Results }}{{ if .Failures }}
+    {
+      "file": "{{ .FileName }}",
+      "namespace": "{{ .Namespace }}",
+      "violations": {{ toJson .Failures }}
+    },{{ end }}{{ end }}
+    "warnings": {{ range .Results }}{{ if .Warnings }}
+    {
+      "file": "{{ .FileName }}",
+      "namespace": "{{ .Namespace }}",
+      "warnings": {{ toJson .Warnings }}
+    },{{ end }}{{ end }}
+    "summary": {
+      "total_files": {{ len .Results }},
+      "violations": {{ .TotalFailures }},
+      "warnings": {{ .TotalWarnings }}
+    }
+  }

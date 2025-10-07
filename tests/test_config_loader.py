@@ -1,8 +1,5 @@
 from __future__ import annotations
-
-from pathlib import Path
 from textwrap import dedent
-
 import pytest
 from alert_triage_classifier.config import (
     CONFIG_ENV_VAR,
@@ -36,6 +33,7 @@ def test_load_config_default_environment():
     assert "sagemaker_execution" in config.aws.iam_roles
     assert config.monitoring.cloudwatch_alarm_names
     assert config.ml.training.output_path.name == "model"
+    assert config.model_registry.package_group_name == "ThreatClassifierModelPackageGroup"
 
 
 def test_load_config_uses_environment_variable(monkeypatch):

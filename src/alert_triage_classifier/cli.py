@@ -7,14 +7,19 @@ from __future__ import annotations
 
 import logging
 import os
+import json
 from pathlib import Path
+from typing import Any
 
+import boto3  # type: ignore[import-not-found]
 from train import TrainingConfig, run_training
 
 from alert_triage_classifier.config import get_config
 from alert_triage_classifier.packaging import (
     build_model_tarball,
+    compute_artifact_sha256,
     default_output_path as packaging_default_output_path,
+    register_model_package,
     resolve_source_dir as resolve_package_source_dir,
     upload_to_s3,
 )
@@ -26,6 +31,7 @@ PACKAGE_UPLOAD_ENV = "THREAT_PACKAGE_UPLOAD"
 PACKAGE_SOURCE_DIR_ENV = "THREAT_PACKAGE_SOURCE_DIR"
 PACKAGE_OUTPUT_PATH_ENV = "THREAT_PACKAGE_OUTPUT_PATH"
 PACKAGE_S3_KEY_ENV = "THREAT_PACKAGE_S3_KEY"
+PACKAGE_REGISTER_ENV = "THREAT_PACKAGE_REGISTER"
 
 
 def _env_flag(var_name: str, *, default: bool = False) -> bool:
@@ -78,6 +84,16 @@ def train() -> None:
     run_training(training_config)
 
 
+def _load_metrics(path: Path) -> dict[str, Any] | None:
+    if not path.exists():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        logger.warning("Metrics file %s is not valid JSON; skipping attachment", path)
+        return None
+
+
 def package() -> None:
     """Package trained artifacts with optional encrypted upload to S3.
 
@@ -92,6 +108,7 @@ def package() -> None:
     source_override = _path_from_env(PACKAGE_SOURCE_DIR_ENV)
     output_override = _path_from_env(PACKAGE_OUTPUT_PATH_ENV)
     upload_requested = _env_flag(PACKAGE_UPLOAD_ENV, default=False)
+    register_requested = _env_flag(PACKAGE_REGISTER_ENV, default=False)
     s3_key_override = os.getenv(PACKAGE_S3_KEY_ENV)
 
     source_dir = resolve_package_source_dir(app_config, source_override)
@@ -105,9 +122,17 @@ def package() -> None:
     )
 
     tarball = build_model_tarball(source_dir, output_path)
+    s3_key = (s3_key_override or app_config.ml.inference.model_artifact_key).lstrip("/")
+
+    if register_requested and not upload_requested:
+        logger.info(
+            "Model registry publication requested; enabling upload so the artifact is available in S3."
+        )
+        upload_requested = True
+
+    model_data_url: str | None = None
 
     if upload_requested:
-        s3_key = (s3_key_override or app_config.ml.inference.model_artifact_key).lstrip("/")
         logger.info(
             "Upload toggled via %s; pushing %s to s3://%s/%s with KMS + FinOps tags",
             PACKAGE_UPLOAD_ENV,
@@ -116,11 +141,36 @@ def package() -> None:
             s3_key,
         )
         upload_to_s3(tarball, config=app_config, s3_key=s3_key)
+        model_data_url = f"s3://{app_config.storage.model_artifacts_bucket}/{s3_key}"
     else:
         logger.info(
             "Skipping upload to avoid unintended costs. Set %s=true to opt in.",
             PACKAGE_UPLOAD_ENV,
         )
+
+    if register_requested:
+        if not model_data_url:
+            raise RuntimeError("Model registry registration requires uploading the artifact to S3")
+
+        session = boto3.session.Session(region_name=app_config.aws.region)
+        sagemaker_client = session.client("sagemaker")
+
+        metadata: dict[str, Any] = {
+            "environment": app_config.environment,
+            "artifact_sha256": compute_artifact_sha256(tarball),
+        }
+
+        metrics = _load_metrics(app_config.ml.training.metrics_path_obj)
+        if metrics is not None:
+            metadata["metrics"] = metrics
+
+        arn = register_model_package(
+            sm_client=sagemaker_client,
+            config=app_config,
+            model_data_url=model_data_url,
+            metadata=metadata,
+        )
+        logger.info("Registered model package %s", arn)
 
 
 def deploy() -> None:

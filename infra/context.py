@@ -52,6 +52,10 @@ class StackContext:
     def aws(self):
         return self.app_config.aws
 
+    @property
+    def step_functions(self):
+        return self.app_config.step_functions
+
 
 class StatusEmitter:
     """Utility that logs and annotates CDK synthesis progress."""

@@ -2,12 +2,12 @@
 
 <!-- PROGRESS:START -->
 <div align="left" style="margin:1rem 0;">
-	<strong>Status:</strong> <span>86% complete (54/63 items)</span>
+	<strong>Status:</strong> <span>100% complete (68/68 items)</span>
 	<div style="display:flex; align-items:center; gap:0.75rem; margin-top:0.35rem;">
 		<div style="flex:1; height:14px; background:#1f2933; border-radius:999px; overflow-hidden;">
-			<div style="width:86%; height:100%; background:linear-gradient(90deg, #10b981, #22d3ee);"></div>
+			<div style="width:100%; height:100%; background:linear-gradient(90deg, #10b981, #22d3ee);"></div>
 		</div>
-		<code style="background:#0f172a; color:#ecfeff; padding:0.1rem 0.55rem; border-radius:999px; font-weight:600;">86%</code>
+		<code style="background:#0f172a; color:#ecfeff; padding:0.1rem 0.55rem; border-radius:999px; font-weight:600;">100%</code>
 	</div>
 </div>
 <!-- PROGRESS:END -->
@@ -51,7 +51,16 @@
 
 ---
 
-## 5. Inference Service 🚀
+## 5. Testing & Quality Gates ✅
+- [x] Unit tests for schema + handler happy/unhappy paths
+- [x] Add integration test stub (local invocation) with fixtures
+- [x] Configure pytest + coverage thresholds
+- [x] Set up linting (ruff/black or equivalent via Nox)
+- [x] Validate CDK synth in CI (npx cdk synth via Poetry script)
+
+---
+
+## 6. Inference Service 🚀
 - [x] Build `src/inference/schema.py` with pydantic request/response models
 - [x] Implement `src/inference/handler.py` (load model, preprocess, postprocess)
 - [x] Provide local inference entry point for unit tests
@@ -60,7 +69,7 @@
 
 ---
 
-## 6. Infrastructure (CDK) 🏗️
+## 7. Infrastructure (CDK) 🏗️
 - [x] Flesh out `infra/sagemaker_stack.py` (S3 bucket, IAM roles, log groups)
 - [x] Define SageMaker Model, EndpointConfig, Endpoint (cost-aware instance types per environment)
 - [x] Enable data capture S3 prefix + retention policy
@@ -70,7 +79,16 @@
 
 ---
 
-## 7. Deployment & Operations 🔁
+## 8. Step Functions Orchestrated Inference 🧩
+- [x] Document the VPC-only Step Functions pattern (API Gateway → State Machine → async SageMaker) with security/FinOps guardrails
+- [x] Provision the Step Functions state machine via CDK with least-privilege IAM and cost tags
+- [x] Extend deployment automation to synth/test the state machine without triggering production deploys
+- [x] Add CloudWatch dashboards and alarms for state-machine success/failure metrics routed to existing topics
+- [x] Enable CloudTrail logging and update runbooks to trace Step Functions executions
+
+---
+
+## 9. Deployment & Operations 🔁
 - [x] Implement packaging script for model artifact upload
 - [x] Create training job automation (optional) or manual CLI steps
 - [x] Script deployment flow (package → cdk deploy) with guardrails
@@ -80,30 +98,11 @@
 
 ---
 
-## 8. Testing & Quality Gates ✅
-- [x] Unit tests for schema + handler happy/unhappy paths
-- [x] Add integration test stub (local invocation) with fixtures
-- [x] Configure pytest + coverage thresholds
-- [x] Set up linting (ruff/black or equivalent via Nox)
-- [x] Validate CDK synth in CI (npx cdk synth via Poetry script)
-
----
-
-## 9. CI/CD 🔄
+## 10. CI/CD 🔄
 - [x] Create `.github/workflows/ci.yml` (lint + tests + cdk synth)
 - [x] Add `.github/workflows/deploy.yml` (manual approval, environment protection)
 - [x] Configure caching for Poetry/Nox in workflows
 - [x] Document release process (tags or branches) for interview discussion
-
----
-
-## 10. Documentation & Interview Prep 📚
-- [x] Draft ADRs (baseline architecture, training strategy, deploy/rollback)
-- [x] Write runbooks (deploy, invoke, rollback, teardown)
-- [x] Update SageMaker Project Plan with progress checkpoints
-- [x] Prepare demo script + talking points (architecture, trade-offs, cost)
-- [x] Add FAQ section (latency, cost, scaling, retraining cadence)
-- [x] Capture lessons learned / future enhancements section
 
 ---
 
@@ -112,11 +111,21 @@
 - [x] Add SageMaker Model Monitor `CfnMonitoringSchedule` to `infra/sagemaker_stack.py`
 - [x] Configure CloudWatch alarm to surface Model Monitor violations and route alerts
 - [x] Define SageMaker Model Package Group via CDK for artifact lineage
-- [ ] Publish trained models to the Registry from packaging/training automation before deploy
-- [ ] Deploy endpoints from approved Model Package ARNs instead of ad-hoc S3 artifacts
-- [ ] Provision scheduled Lambda to shut down tagged dev endpoints after-hours
+- [x] Publish trained models to the Registry from packaging/training automation before deploy
+- [x] Deploy endpoints from approved Model Package ARNs instead of ad-hoc S3 artifacts
+- [x] Provision scheduled Lambda to shut down tagged dev endpoints after-hours
 - [x] Document or automate the restart path for bringing the endpoint back online on demand
-- [ ] Apply S3 lifecycle policies for artifact/data buckets to enforce 90-day retention
-- [ ] Establish Policy-as-a-Service (PaS) guardrail (OPA/Conftest) that blocks CDK deploys missing governance controls
-- [ ] Author OPA policy ensuring production SageMaker endpoints use the approved ml.m5 instance class
-- [ ] Implement runtime inference policy checks (payload ≤ 2KB, caller IAM tag) with unit test coverage
+- [x] Apply S3 lifecycle policies for artifact/data buckets to enforce 90-day retention
+- [x] Establish Policy-as-a-Service (PaS) guardrail (OPA/Conftest) that blocks CDK deploys missing governance controls
+- [x] Author OPA policy ensuring production SageMaker endpoints use the approved ml.m5 instance class
+- [x] Implement runtime inference policy checks (payload ≤ 2KB, caller IAM tag) with unit test coverage
+
+---
+
+## 12. Documentation & Interview Prep 📚
+- [x] Draft ADRs (baseline architecture, training strategy, deploy/rollback)
+- [x] Write runbooks (deploy, invoke, rollback, teardown)
+- [x] Update SageMaker Project Plan with progress checkpoints
+- [x] Prepare demo script + talking points (architecture, trade-offs, cost)
+- [x] Add FAQ section (latency, cost, scaling, retraining cadence)
+- [x] Capture lessons learned / future enhancements section

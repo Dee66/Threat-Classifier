@@ -104,6 +104,7 @@ class SageMakerStack(Stack):
         )
 
         self._configure_cloudwatch_alarms()
+        self._configure_stepfunctions_monitoring()
         self._configure_finops_budget()
         self._register_operational_events()
         self._export_stack_outputs()
@@ -153,9 +154,8 @@ class SageMakerStack(Stack):
             comparison_operator=cw.ComparisonOperator.GREATER_THAN_THRESHOLD,
             treat_missing_data=cw.TreatMissingData.NOT_BREACHING,
         )
-        for action in alarm_actions:
-            latency_alarm.add_alarm_action(action)
-            latency_alarm.add_ok_action(action)
+        latency_alarm.add_alarm_action(*alarm_actions)
+        latency_alarm.add_ok_action(*alarm_actions)
 
         error_threshold = 1 if self.context.environment != "prod" else 3
         error_alarm = cw.Alarm(
@@ -176,9 +176,8 @@ class SageMakerStack(Stack):
             comparison_operator=cw.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
             treat_missing_data=cw.TreatMissingData.NOT_BREACHING,
         )
-        for action in alarm_actions:
-            error_alarm.add_alarm_action(action)
-            error_alarm.add_ok_action(action)
+        error_alarm.add_alarm_action(*alarm_actions)
+        error_alarm.add_ok_action(*alarm_actions)
 
         if self.monitoring_resources.schedule is not None:
             schedule_name = self.context.monitoring.model_monitor_schedule or self.monitoring_resources.schedule.ref
@@ -199,9 +198,8 @@ class SageMakerStack(Stack):
                 comparison_operator=cw.ComparisonOperator.GREATER_THAN_THRESHOLD,
                 treat_missing_data=cw.TreatMissingData.NOT_BREACHING,
             )
-            for action in alarm_actions:
-                monitor_alarm.add_alarm_action(action)
-                monitor_alarm.add_ok_action(action)
+            monitor_alarm.add_alarm_action(*alarm_actions)
+            monitor_alarm.add_ok_action(*alarm_actions)
 
         logs.LogGroup(
             self,
@@ -209,6 +207,98 @@ class SageMakerStack(Stack):
             retention=logs.RetentionDays.ONE_MONTH if self.context.environment != "prod" else logs.RetentionDays.THREE_MONTHS,
         )
         self.status.signal("CLOUDWATCH", "CloudWatch alarms configured")
+
+    def _configure_stepfunctions_monitoring(self) -> None:
+        """Configure CloudWatch alarms and dashboards for Step Functions state machine."""
+        state_machine_name = self.app_config.step_functions.state_machine_name
+        alarm_actions = [cw_actions.SnsAction(topic) for topic in self.sns_topics]
+
+        # Step Functions execution failure alarm
+        execution_failed_alarm = cw.Alarm(
+            self,
+            "StepFunctionsExecutionFailedAlarm",
+            metric=cw.Metric(
+                namespace="AWS/States",
+                metric_name="ExecutionsFailed",
+                statistic="Sum",
+                period=cdk.Duration.minutes(5),
+                dimensions_map={"StateMachineArn": f"arn:aws:states:{self.region}:{self.account}:stateMachine:{state_machine_name}"},
+            ),
+            evaluation_periods=1,
+            threshold=1,
+            comparison_operator=cw.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+            treat_missing_data=cw.TreatMissingData.NOT_BREACHING,
+        )
+        execution_failed_alarm.add_alarm_action(*alarm_actions)
+        execution_failed_alarm.add_ok_action(*alarm_actions)
+
+        # Step Functions execution throttled alarm
+        execution_throttled_alarm = cw.Alarm(
+            self,
+            "StepFunctionsExecutionThrottledAlarm",
+            metric=cw.Metric(
+                namespace="AWS/States",
+                metric_name="ExecutionThrottled",
+                statistic="Sum",
+                period=cdk.Duration.minutes(5),
+                dimensions_map={"StateMachineArn": f"arn:aws:states:{self.region}:{self.account}:stateMachine:{state_machine_name}"},
+            ),
+            evaluation_periods=2,
+            threshold=5,
+            comparison_operator=cw.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+            treat_missing_data=cw.TreatMissingData.NOT_BREACHING,
+        )
+        execution_throttled_alarm.add_alarm_action(*alarm_actions)
+        execution_throttled_alarm.add_ok_action(*alarm_actions)
+
+        # CloudWatch dashboard for Step Functions metrics
+        dashboard = cw.Dashboard(
+            self,
+            "StepFunctionsDashboard",
+            dashboard_name=f"ThreatClassifier-StepFunctions-{self.context.environment}",
+        )
+
+        dashboard.add_widgets(
+            cw.GraphWidget(
+                title="Step Functions Executions",
+                left=[
+                    cw.Metric(
+                        namespace="AWS/States",
+                        metric_name="ExecutionsStarted",
+                        statistic="Sum",
+                        dimensions_map={"StateMachineArn": f"arn:aws:states:{self.region}:{self.account}:stateMachine:{state_machine_name}"},
+                    ),
+                    cw.Metric(
+                        namespace="AWS/States",
+                        metric_name="ExecutionsSucceeded",
+                        statistic="Sum",
+                        dimensions_map={"StateMachineArn": f"arn:aws:states:{self.region}:{self.account}:stateMachine:{state_machine_name}"},
+                    ),
+                    cw.Metric(
+                        namespace="AWS/States",
+                        metric_name="ExecutionsFailed",
+                        statistic="Sum",
+                        dimensions_map={"StateMachineArn": f"arn:aws:states:{self.region}:{self.account}:stateMachine:{state_machine_name}"},
+                    ),
+                ],
+                width=12,
+                height=6,
+            ),
+            cw.GraphWidget(
+                title="Step Functions Execution Duration",
+                left=[
+                    cw.Metric(
+                        namespace="AWS/States",
+                        metric_name="ExecutionTime",
+                        statistic="Average",
+                        dimensions_map={"StateMachineArn": f"arn:aws:states:{self.region}:{self.account}:stateMachine:{state_machine_name}"},
+                    ),
+                ],
+                width=12,
+                height=6,
+            ),
+        )
+        self.status.signal("STEPFUNCTIONS_MONITORING", "Step Functions CloudWatch monitoring configured")
 
     def _configure_finops_budget(self) -> None:
         operations_topic = self.app_config.monitoring.sns_topics.get("operations")

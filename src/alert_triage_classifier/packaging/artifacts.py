@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import tarfile
 from pathlib import Path
 from typing import Mapping
 from urllib.parse import urlencode
 
-import boto3
+import boto3  # type: ignore[import-not-found]
 
 from alert_triage_classifier.config import AppConfig
 
@@ -82,3 +83,17 @@ def resolve_source_dir(config: AppConfig, explicit: Path | None) -> Path:
     if explicit:
         return explicit.resolve()
     return Path(config.ml.training.output_dir).resolve()
+
+
+def compute_artifact_sha256(artifact_path: Path) -> str:
+    """Return a SHA256 digest for the packaged artifact."""
+
+    if not artifact_path.exists():
+        msg = f"Artifact file missing before digest computation: {artifact_path}"
+        raise FileNotFoundError(msg)
+
+    digest = hashlib.sha256()
+    with artifact_path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(8192), b""):
+            digest.update(chunk)
+    return digest.hexdigest()

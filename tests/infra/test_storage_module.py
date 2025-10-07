@@ -40,8 +40,15 @@ def test_provision_storage_creates_encrypted_data_capture_bucket():
                 "Rules": [
                     Match.object_like(
                         {
-                            "ExpirationInDays": 30,
+                            "ExpirationInDays": 90,  # Updated to match governance policy
                             "Status": "Enabled",
+                            "Id": "DataCaptureGovernanceRetention",
+                        }
+                    ),
+                    Match.object_like(
+                        {
+                            "Status": "Enabled", 
+                            "Id": "DataCaptureVersionCleanup",
                         }
                     )
                 ]
@@ -62,6 +69,7 @@ def test_provision_storage_creates_encrypted_data_capture_bucket():
                 }
             ),
             "VersioningConfiguration": {"Status": "Enabled"},
+            "IntelligentTieringConfigurations": Match.any_value(),  # Allow intelligent tiering
         },
     )
 

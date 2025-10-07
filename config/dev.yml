@@ -19,11 +19,16 @@ networking:
   security_group_ids:
     - sg-0devshield
 storage:
-  data_bucket: threat-dev-secure-data
-  feature_store_bucket: threat-dev-feature-store
-  model_artifacts_bucket: threat-dev-model-artifacts
-  logs_bucket: threat-dev-observability
-  kms_key_id: arn:aws:kms:us-west-2:111122223333:key/dev-1111-2222-3333-4444
+  data_bucket: "threat-classifier-dev-data"
+  feature_store_bucket: "threat-classifier-dev-features"
+  model_artifacts_bucket: "threat-classifier-dev-artifacts"
+  logs_bucket: "threat-classifier-dev-logs"
+  kms_key_id: "arn:aws:kms:us-east-1:123456789012:key/12345678-1234-1234-1234-123456789012"
+  lifecycle_retention_days: 90
+  enable_intelligent_tiering: true
+  transition_to_ia_days: 30
+  transition_to_glacier_days: 60
+  delete_incomplete_multipart_days: 7
 monitoring:
   model_monitor_schedule: threat-dev-alert-monitor
   cloudwatch_alarm_names:
@@ -33,9 +38,18 @@ monitoring:
     data_quality: arn:aws:sns:us-west-2:111122223333:threat-dev-data-quality
     operations: arn:aws:sns:us-west-2:111122223333:threat-dev-operations
   eventbridge_bus: arn:aws:events:us-west-2:111122223333:event-bus/threat-dev-mlops
+  cloudtrail_enabled: true
+  cloudtrail_log_retention_days: 90
+  cloudtrail_include_management_events: true
+  cloudtrail_include_data_events: true
+  cloudtrail_enable_s3_data_events: true
+  cloudtrail_enable_stepfunctions_events: true
 finops:
   cost_center: SEC-OPS
   budget_threshold_usd: 2500
+  shutdown_schedule: "cron(0 20 ? * MON-FRI *)"
+  restart_schedule: "cron(0 8 ? * MON-FRI *)"
+  auto_shutdown_enabled: true
   tags:
     Owner: threat-ml
     Environment: dev
@@ -69,3 +83,20 @@ ml:
   data_sources:
     taxonomy_s3_uri: s3://threat-dev-secure-data/taxonomy/taxonomy.json
     baseline_s3_uri: s3://threat-dev-secure-data/baseline/alerts.csv
+step_functions:
+  state_machine_name: threat-dev-inference-stepfn
+  result_queue_name: threat-dev-inference-results
+  dead_letter_queue_name: threat-dev-inference-results-dlq
+  log_retention_days: 30
+  result_retention_days: 7
+  poll_interval_seconds: 30
+  invocation_timeout_seconds: 120
+  payload_size_kb_limit: 512
+  tracing_enabled: true
+  allowed_tenants:
+    - internal
+    - partner
+model_registry:
+  package_group_name: ThreatClassifierModelPackageGroup
+  approval_status: PendingManualApproval
+  description: "Dev builds for interview demos"

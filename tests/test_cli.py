@@ -1,5 +1,4 @@
 from __future__ import annotations
-
 import pytest
 from alert_triage_classifier import cli
 

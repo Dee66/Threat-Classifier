@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import copy
-
 import pytest
 from pydantic import ValidationError
 
@@ -51,3 +49,13 @@ def test_model_artifact_key_normalizes_leading_slash():
     settings = InferenceSettings(**{**settings_dict, "model_artifact_key": "/models/dev/model.tar.gz"})
 
     assert settings.model_artifact_key == "models/dev/model.tar.gz"
+
+
+def test_step_functions_requires_allowed_tenants():
+    raw = _dev_config_dict()
+    raw["step_functions"]["allowed_tenants"] = []
+
+    with pytest.raises(ValidationError) as exc:
+        AppConfig.model_validate(raw)
+
+    assert "At least one allowed tenant" in str(exc.value)

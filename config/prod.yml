@@ -20,25 +20,39 @@ networking:
     - sg-0prodshield
     - sg-0prodmonitor
 storage:
-  data_bucket: threat-prod-secure-data
-  feature_store_bucket: threat-prod-feature-store
-  model_artifacts_bucket: threat-prod-model-artifacts
-  logs_bucket: threat-prod-observability
-  kms_key_id: arn:aws:kms:us-east-1:999900001111:key/prod-aaaa-bbbb-cccc-dddd
+  data_bucket: "threat-classifier-prod-data"
+  feature_store_bucket: "threat-classifier-prod-features"
+  model_artifacts_bucket: "threat-classifier-prod-artifacts"
+  logs_bucket: "threat-classifier-prod-logs"
+  kms_key_id: "arn:aws:kms:us-east-1:123456789012:key/87654321-4321-4321-4321-210987654321"
+  lifecycle_retention_days: 90
+  enable_intelligent_tiering: true
+  transition_to_ia_days: 30
+  transition_to_glacier_days: 60
+  delete_incomplete_multipart_days: 7
 monitoring:
   model_monitor_schedule: threat-prod-alert-monitor
   cloudwatch_alarm_names:
     - threat-prod-model-drift
-    - threat-prod-concept-drift
-    - threat-prod-latency
+    - threat-prod-data-quality
+    - threat-prod-endpoint-errors
   sns_topics:
-    data_quality: arn:aws:sns:us-east-1:999900001111:threat-prod-data-quality
-    operations: arn:aws:sns:us-east-1:999900001111:threat-prod-operations
-    security: arn:aws:sns:us-east-1:999900001111:threat-prod-security
-  eventbridge_bus: arn:aws:events:us-east-1:999900001111:event-bus/threat-prod-mlops
+    data_quality: arn:aws:sns:us-west-2:111122223333:threat-prod-data-quality
+    operations: arn:aws:sns:us-west-2:111122223333:threat-prod-operations
+    incidents: arn:aws:sns:us-west-2:111122223333:threat-prod-incidents
+  eventbridge_bus: arn:aws:events:us-west-2:111122223333:event-bus/threat-prod-mlops
+  cloudtrail_enabled: true
+  cloudtrail_log_retention_days: 90
+  cloudtrail_include_management_events: true
+  cloudtrail_include_data_events: true
+  cloudtrail_enable_s3_data_events: true
+  cloudtrail_enable_stepfunctions_events: true
 finops:
   cost_center: SEC-OPS
   budget_threshold_usd: 15000
+  shutdown_schedule: "cron(0 19 ? * MON-FRI *)"
+  restart_schedule: "cron(0 7 ? * MON-FRI *)"
+  auto_shutdown_enabled: false
   tags:
     Owner: threat-ml
     Environment: prod
@@ -73,3 +87,20 @@ ml:
   data_sources:
     taxonomy_s3_uri: s3://threat-prod-secure-data/taxonomy/taxonomy.json
     baseline_s3_uri: s3://threat-prod-secure-data/baseline/alerts.csv
+step_functions:
+  state_machine_name: threat-prod-inference-stepfn
+  result_queue_name: threat-prod-inference-results
+  dead_letter_queue_name: threat-prod-inference-results-dlq
+  log_retention_days: 90
+  result_retention_days: 14
+  poll_interval_seconds: 60
+  invocation_timeout_seconds: 300
+  payload_size_kb_limit: 512
+  tracing_enabled: true
+  allowed_tenants:
+    - internal
+    - regulated
+model_registry:
+  package_group_name: ThreatClassifierModelPackageGroup
+  approval_status: Approved
+  description: "Production-approved Threat Classifier models"

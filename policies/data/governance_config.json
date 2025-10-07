@@ -1,0 +1,69 @@
+{
+  "governance": {
+    "required_tags": [
+      "Owner",
+      "Environment", 
+      "CostCenter",
+      "DataClassification"
+    ],
+    "cost_centers": [
+      "SEC-OPS",
+      "ML-PLATFORM",
+      "DATA-SCI"
+    ],
+    "environments": [
+      "dev",
+      "staging",
+      "prod"
+    ],
+    "data_classifications": [
+      "public",
+      "internal",
+      "confidential",
+      "restricted"
+    ]
+  },
+  "sagemaker": {
+    "approved_instance_types": {
+      "production": [
+        "ml.m5.large",
+        "ml.m5.xlarge",
+        "ml.m5.2xlarge",
+        "ml.m5.4xlarge"
+      ],
+      "development": [
+        "ml.t3.medium",
+        "ml.t3.large",
+        "ml.m5.large",
+        "ml.m5.xlarge"
+      ],
+      "forbidden_in_dev": [
+        "ml.p3.2xlarge",
+        "ml.p3.8xlarge", 
+        "ml.p3.16xlarge",
+        "ml.p4d.24xlarge",
+        "ml.g4dn.2xlarge",
+        "ml.g4dn.4xlarge"
+      ]
+    },
+    "max_instance_count": {
+      "dev": 2,
+      "staging": 3,
+      "prod": 10
+    }
+  },
+  "cost_limits": {
+    "dev": {
+      "monthly_budget_usd": 1000,
+      "hourly_limit_usd": 5
+    },
+    "staging": {
+      "monthly_budget_usd": 2500,
+      "hourly_limit_usd": 10
+    },
+    "prod": {
+      "monthly_budget_usd": 10000,
+      "hourly_limit_usd": 50
+    }
+  }
+}

@@ -30,6 +30,7 @@ def config() -> AppConfig:
         storage=SimpleNamespace(model_artifacts_bucket="threat-artifacts", kms_key_id="arn:aws:kms:us-east-1:123456789012:key/test"),
         ml=SimpleNamespace(
             inference=SimpleNamespace(model_artifact_key="models/dev/model.tar.gz"),
+            training=SimpleNamespace(metrics_path_obj=Path("/nonexistent/metrics.json")),
         ),
     )
 
@@ -37,10 +38,11 @@ def config() -> AppConfig:
 def test_deploy_stack_dry_run(monkeypatch: pytest.MonkeyPatch, config: AppConfig, tmp_path: Path) -> None:
     captured: dict[str, Any] = {}
 
-    def fake_package_artifacts(app_config: AppConfig, *, upload: bool) -> Path:
+    def fake_package_artifacts(app_config: AppConfig, *, upload: bool, register: bool) -> tuple[Path, None]:
         captured["package_config"] = app_config
         captured["upload"] = upload
-        return tmp_path / "model.tar.gz"
+        captured["register"] = register
+        return (tmp_path / "model.tar.gz", None)
 
     def fake_synthesize(app_config: AppConfig) -> None:
         captured["synth_config"] = app_config
@@ -54,11 +56,12 @@ def test_deploy_stack_dry_run(monkeypatch: pytest.MonkeyPatch, config: AppConfig
     assert stack_id == "ThreatClassifierStack-dev"
     assert captured["package_config"] is config
     assert captured["upload"] is False
+    assert captured["register"] is False
     assert captured["synth_config"] is config
 
 
 def test_deploy_stack_requires_confirmation(monkeypatch: pytest.MonkeyPatch, config: AppConfig, tmp_path: Path) -> None:
-    monkeypatch.setattr(workflow, "_package_artifacts", lambda *_args, **_kwargs: tmp_path / "model.tar.gz")
+    monkeypatch.setattr(workflow, "_package_artifacts", lambda *_args, **_kwargs: (tmp_path / "model.tar.gz", None))
     monkeypatch.setattr(workflow, "synthesize_stack", lambda *_args, **_kwargs: None)
 
     with pytest.raises(RuntimeError) as excinfo:
@@ -68,7 +71,7 @@ def test_deploy_stack_requires_confirmation(monkeypatch: pytest.MonkeyPatch, con
 
 
 def test_deploy_stack_executes_when_confirmed(monkeypatch: pytest.MonkeyPatch, config: AppConfig, tmp_path: Path) -> None:
-    monkeypatch.setattr(workflow, "_package_artifacts", lambda *_args, **_kwargs: tmp_path / "model.tar.gz")
+    monkeypatch.setattr(workflow, "_package_artifacts", lambda *_args, **_kwargs: (tmp_path / "model.tar.gz", None))
     monkeypatch.setattr(workflow, "synthesize_stack", lambda *_args, **_kwargs: None)
 
     recorded: List[List[str]] = []
